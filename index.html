@@ -1168,7 +1168,7 @@
 
   <div class="entry-form">
     <div class="form-row">
-      <input class="amount-input" id="amountInput" aria-label="Amount" type="text" inputmode="decimal" enterkeyhint="done" placeholder="$0.00">
+      <input class="amount-input" id="amountInput" aria-describedby="errorText" aria-label="Amount" type="text" inputmode="decimal" enterkeyhint="done" placeholder="$0.00">
         <div class="type-toggle" role="group" aria-label="Transaction type">
           <button type="button" class="active" data-type="spent" id="typeSpent">Spent</button>
           <button type="button" data-type="added" id="typeAdded">Received</button>
@@ -1183,7 +1183,7 @@
         </div>
       </div>
     </div>
-    <div class="error-text" id="errorText">Enter an amount greater than $0.</div>
+    <div class="error-text" id="errorText">Enter one positive amount, like 12.50.</div>
     <button type="button" class="add-btn" id="addBtn">Add entry</button>
   </div>
 
@@ -1222,7 +1222,8 @@
     <div class="divider" id="resetDivider" style="display:none"></div>
     <label for="budgetInput" class="section-title">Base fun money per month</label>
     <p class="settings-help" id="baseAmountHelp" style="display:none">Changing the base amount applies to this month and future months.</p>
-    <input class="amount-input" id="budgetInput" type="text" inputmode="decimal" placeholder="$400.00" style="width:100%">
+    <input class="amount-input" id="budgetInput" aria-describedby="budgetError" type="text" inputmode="decimal" placeholder="$400.00" style="width:100%">
+    <div class="error-text" id="budgetError">Enter one positive amount, like 12.50.</div>
     <div class="modal-btn-row">
       <button class="btn btn-primary" id="saveSettings">Save</button>
     </div>
@@ -1358,8 +1359,8 @@
     <div class="error-text" id="subNoteError">Give it a name so you can recognize it later.</div>
 
     <label for="subAmount" style="margin-top:12px">Amount</label>
-    <input class="amount-input" id="subAmount" type="text" inputmode="decimal" placeholder="$0.00" style="width:100%">
-    <div class="error-text" id="subAmountError">Enter an amount greater than $0.</div>
+    <input class="amount-input" id="subAmount" aria-describedby="subAmountError" type="text" inputmode="decimal" placeholder="$0.00" style="width:100%">
+    <div class="error-text" id="subAmountError">Enter one positive amount, like 12.50.</div>
 
     <label for="subDay" style="margin-top:12px">Subscription post date</label>
     <input class="note-input num" id="subDay" type="number" inputmode="numeric" min="1" max="31" step="1" style="margin-bottom:0">
@@ -1464,8 +1465,8 @@
       </div>
       <div>
         <label for="editAmount">Amount</label>
-        <input class="amount-input" id="editAmount" type="text" inputmode="decimal" placeholder="$0.00">
-        <div class="error-text" id="editError">Enter an amount greater than $0.</div>
+        <input class="amount-input" id="editAmount" aria-describedby="editError" type="text" inputmode="decimal" placeholder="$0.00">
+        <div class="error-text" id="editError">Enter one positive amount, like 12.50.</div>
       </div>
     </div>
     <div>
@@ -1503,7 +1504,7 @@
   var STORAGE_KEY = 'funMoneyApp';
   // Shown at the bottom of Settings so you can confirm which build a device is
   // actually running before chasing a bug that a stale cache already fixed.
-  var APP_BUILD = '2026-12-14a';
+  var APP_BUILD = '2026-12-14b';
 
   function defaultState() {
     return {
@@ -2132,8 +2133,15 @@
   }
 
   function parseAmount(str) {
-    var n = parseFloat(String(str).replace(/[^0-9.]/g, ''));
-    return isNaN(n) ? NaN : n;
+    // Validate the entire field before removing any grouping separators.
+    // A single comma followed by one or two digits is a decimal separator.
+    var value = String(str).trim().replace(/^\$\s*/, '');
+    if (/^\d*,\d{1,2}$/.test(value)) value = value.replace(',', '.');
+    if (!/^(?:(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) {
+      return NaN;
+    }
+    var amount = Number(value.replace(/,/g, ''));
+    return Number.isSafeInteger(Math.round(amount * 100)) ? amount : NaN;
   }
 
   // --- Subscription scheduling -------------------------------------------
@@ -3065,6 +3073,7 @@
     // Same line as before, just living under the field it actually describes
     // now instead of doubling as the whole modal's subtitle.
     document.getElementById('baseAmountHelp').style.display = isFirstRun ? 'none' : 'block';
+    document.getElementById('budgetError').classList.remove('show');
     document.getElementById('budgetInput').value = state.baseBudget ? state.baseBudget.toFixed(2) : '';
     document.getElementById('resetDivider').style.display = isFirstRun ? 'none' : 'block';
     document.getElementById('resetSection').style.display = isFirstRun ? 'none' : 'block';
@@ -3089,7 +3098,10 @@
 
   document.getElementById('saveSettings').addEventListener('click', function() {
     var val = parseAmount(document.getElementById('budgetInput').value);
-    if (isNaN(val) || val <= 0) return;
+    if (isNaN(val) || val <= 0) {
+      document.getElementById('budgetError').classList.add('show');
+      return;
+    }
 
     var newBase = Math.round(val * 100) / 100;
     state.budget = newBase;
@@ -4510,22 +4522,25 @@
     closeSettings();
   });
 
-  // --- Restrict currency fields to at most 2 decimal digits as you type ---
-  function sanitizeAmountInput(el) {
-    var v = el.value.replace(/[^0-9.]/g, '');
-    var dotIndex = v.indexOf('.');
-    if (dotIndex !== -1) {
-      var intPart = v.slice(0, dotIndex);
-      var decPart = v.slice(dotIndex + 1).replace(/\./g, '').slice(0, 2);
-      v = intPart + '.' + decPart;
-    }
-    if (v !== el.value) el.value = v;
-  }
+  // Preserve invalid input for correction. Never join digits across pasted lines.
   Array.prototype.forEach.call(document.querySelectorAll('.amount-input'), function(el) {
-    el.addEventListener('input', function() { sanitizeAmountInput(el); });
+    var error = document.getElementById(el.getAttribute('aria-describedby'));
+    el.addEventListener('paste', function(ev) {
+      if (!ev.clipboardData) return;
+      var text = ev.clipboardData.getData('text/plain');
+      if (!/[\r\n]/.test(text)) return;
+      ev.preventDefault();
+      el.setRangeText(text.trim().replace(/[\r\n]+/g, ' '), el.selectionStart, el.selectionEnd, 'end');
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    el.addEventListener('input', function() {
+      var value = el.value.trim();
+      var incomplete = /^(?:\$\s*)?[.,]?$/.test(value) || /^\d+,$/.test(value);
+      error.classList.toggle('show', !incomplete && isNaN(parseAmount(value)));
+    });
   });
 
-  // Read the sanitized value without rebuilding the transaction list.
+  // Invalid drafts leave the saved balance visible.
   document.getElementById('amountInput').addEventListener('input', renderBalance);
 
   // The keyboard resizes only the visual viewport. Keep the layout viewport
