@@ -1069,12 +1069,18 @@
   #entriesList .entry-right {gap:4px}
   #entriesList .delete-btn {width:36px;height:40px}
   #entriesList .entry-tag {font-family:inherit;font-size:11px;font-weight:500;line-height:18px;letter-spacing:0;padding:0 6px;border:0;margin:0}
-  #entriesList .merchant-tag svg {width:11px;height:11px;pointer-events:none}
-  #entriesList .merchant-tag {display:inline-flex;align-items:center;gap:3px;position:relative;cursor:pointer;touch-action:manipulation;background:#e8b94d16;color:#e4be69}
+  #entriesList button.entry-tag svg {width:11px;height:11px;pointer-events:none}
+  #entriesList button.entry-tag {display:inline-flex;align-items:center;gap:3px;position:relative;cursor:pointer;touch-action:manipulation}
+  #entriesList .merchant-tag {background:#e8b94d16;color:#e4be69}
   #entriesList .ebay-tag {background:#72baff1c;color:var(--ebay)}
-  #entriesList .merchant-tag:before {content:'';position:absolute;inset:-6px -5px -10px}
-  #entriesList .merchant-tag:active {background:var(--track)}
-  #entriesList .merchant-tag:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+  #entriesList button.entry-tag:before {content:'';position:absolute;inset:-6px -5px -10px}
+  #entriesList .open-subscriptions {color:#c7d1da}
+  /* A posted charge can have both tags. Keep their expanded tap areas
+     separate even when the merchant wraps to a second line. */
+  #entriesList .entry-meta:has(.open-subscriptions + .merchant-tag) {row-gap:8px}
+  #entriesList .entry-meta:has(.open-subscriptions + .merchant-tag) button.entry-tag:before {inset:-4px}
+  #entriesList button.entry-tag:active {background:var(--track)}
+  #entriesList button.entry-tag:focus-visible {outline:2px solid currentColor;outline-offset:2px}
   #filterPanel{background:#1e262c;border:1px solid #374550;border-radius:16px;padding:8px 9px 12px;margin:0 0 10px}
   #filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
   #filters button{font:600 14px system-ui;color:#b6c1ca;border:1px solid #45515a;border-radius:24px;padding:0 15px;min-height:40px;background:transparent;cursor:pointer}
@@ -1088,6 +1094,8 @@
   #summary .received b{color:#88d4a3}
   #summary .grand{border-top:1px solid #40505c;padding-top:10px;margin-top:10px;font-weight:600;color:var(--ink)}
   #summary .grand b{font-size:18px;font-weight:700}
+  #summary .grand .spent { color:var(--coral); }
+  #summary .grand .added { color:var(--mint); }
   #summary small{font-size:12px;font-weight:400;color:#bfccd4}
   @media(max-width:365px){#filters button{padding:0 10px}#purchaseCount{font-size:11px}}
   #tagHead{background:var(--bg);position:sticky;top:0;z-index:1;padding-bottom:1px}
@@ -1095,7 +1103,35 @@
   /* Keep the summary from covering the list in a short landscape viewport. */
   @media (max-height: 480px) { #tagHead { position:static; } }
   #entriesList .entry-row { scroll-margin-top: 76px; }
-  #tagHead:has(#filterPanel:not([hidden])) + #entriesList .entry-row { scroll-margin-top: 250px; }
+  /* Join the sticky summary and scrolling results into one tinted group. */
+  .entries[data-merchant-filter="ebay"] { --filter-rgb: 113, 183, 255; }
+  .entries[data-merchant-filter="amazon"] { --filter-rgb: 232, 185, 77; }
+  .entries[data-merchant-filter] #tagHead { padding-bottom: 0; }
+  .entries[data-merchant-filter] #filterPanel,
+  .entries[data-merchant-filter] #entriesList {
+    background: rgba(var(--filter-rgb), 0.115);
+    border: 1px solid rgba(var(--filter-rgb), 0.42);
+  }
+  .entries[data-merchant-filter] #filterPanel {
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    margin: 0;
+    padding-bottom: 14px;
+  }
+  .entries[data-merchant-filter] #entriesList {
+    padding: 0 7px 8px;
+    border-top: 0;
+    border-radius: 0 0 18px 18px;
+    margin-bottom: 8px;
+  }
+  .entries[data-merchant-filter] #entriesList .entry-row {
+    scroll-margin-top: 250px;
+    border-radius: 11px;
+    padding-inline: 10px 6px;
+    background: #192127;
+  }
+  .entries[data-merchant-filter] #entriesList .entry-row:active { background: var(--surface-raised); }
+  .entries[data-merchant-filter] #entriesList .entry-row:last-child { margin-bottom: 0; }
   #entryMerchants input[data-merchant="ebay"] { accent-color:var(--ebay); }
   #editMerchants .merchant-choice.active[data-merchant="ebay"] {
     color:var(--ebay); border-color:var(--ebay); background:#72baff1c;
@@ -1196,7 +1232,7 @@
         </svg>
         <div class="ring-center">
           <div class="amount num" id="remainingAmount">$0</div>
-          <div class="of" id="budgetOf">remaining</div>
+          <div class="of" id="budgetOf">available</div>
         </div>
       </div>
     </div>
@@ -1387,12 +1423,12 @@
 </div>
 
 <div class="modal-overlay" id="subsOverlay">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="subsTitle">
+  <div class="modal" id="subsDialog" role="dialog" aria-modal="true" aria-labelledby="subsTitle">
     <button class="modal-close" id="subsClose" aria-label="Close subscriptions">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
     </button>
     <h3 id="subsTitle">Subscriptions</h3>
-    <p id="subsSubtitle">Subscriptions are automatically deducted from your remaining balance on the subscription post date.</p>
+    <p id="subsSubtitle">This month’s upcoming charges are already set aside. Each appears in your transactions on its post date.</p>
     <div class="hist-chips" id="subsChips">
       <div class="hist-chip"><div class="k">This month</div><div class="v num" id="subsMonthlyTotal">$0.00</div></div>
       <div class="hist-chip"><div class="k">Active</div><div class="v num" id="subsActiveCount">0</div></div>
@@ -1407,7 +1443,7 @@
 <div class="modal-overlay" id="subEditOverlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="subEditTitle">
     <h3 id="subEditTitle">Add subscription</h3>
-    <p id="subEditSubtitle">Subscriptions are automatically deducted from your remaining balance on the subscription post date.</p>
+    <p id="subEditSubtitle">This month’s upcoming charges are already set aside. Each appears in your transactions on its post date.</p>
 
     <label for="subNote">Description</label>
     <input class="note-input" id="subNote" type="text" placeholder="Netflix, gym, storage&hellip;" maxlength="40" style="margin-bottom:0">
@@ -1559,7 +1595,7 @@
   var STORAGE_KEY = 'funMoneyApp';
   // Shown at the bottom of Settings so you can confirm which build a device is
   // actually running before chasing a bug that a stale cache already fixed.
-  var APP_BUILD = '2026-12-14d';
+  var APP_BUILD = '2026-12-15b';
 
   function defaultState() {
     return {
@@ -2547,7 +2583,7 @@
       budgetOfEl.textContent = trueRemaining < 0 ? 'over after entry'
         : currentType === 'added' ? 'after receipt' : 'after purchase';
     } else {
-      budgetOfEl.textContent = trueRemaining < 0 ? 'over budget' : 'remaining';
+      budgetOfEl.textContent = trueRemaining < 0 ? 'over budget' : 'available';
     }
 
     renderReserve(remaining, ratio, gaugeMax, gaugeColor);
@@ -2750,6 +2786,10 @@
   }
 
   document.getElementById('entriesList').addEventListener('click', function(ev) {
+    if (ev.target.closest('.open-subscriptions')) {
+      openSubsModal();
+      return;
+    }
     var tag = ev.target.closest('[data-filter]');
     if (tag) filterByMerchant(activeMerchant ? '' : tag.dataset.filter);
   });
@@ -2780,9 +2820,22 @@
     var netCents = spentCents - receivedCents;
     document.getElementById('filterSpent').textContent = fmtMoney(spentCents / 100, true);
     document.getElementById('filterReceived').textContent = fmtMoney(receivedCents / 100, true);
-    document.getElementById('filterNet').textContent = fmtMoney(Math.abs(netCents) / 100, true);
+    var netAmount = document.getElementById('filterNet');
+    // Positive netCents means spending exceeded receipts. Ties stay neutral.
+    netAmount.classList.toggle('spent', netCents > 0);
+    netAmount.classList.toggle('added', netCents < 0);
+    netAmount.textContent = fmtMoney(Math.abs(netCents) / 100, true);
     document.getElementById('netLabel').textContent = netCents > 0 ? '(net spent)' :
       netCents < 0 ? '(net received)' : '(even)';
+  }
+
+  function subscriptionTag(upcoming) {
+    var label = upcoming ? 'Upcoming' : 'Subscription';
+    var tagClass = upcoming ? 'ghost-tag' : 'subscription-tag';
+    return '<button type="button" class="entry-tag open-subscriptions ' + tagClass +
+      '" aria-haspopup="dialog" aria-controls="subsDialog" aria-label="' + label + ', open subscriptions">' +
+      label + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" ' +
+      'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></button>';
   }
 
   function renderEntries() {
@@ -2819,6 +2872,8 @@
     if (totalReceived >= 0.005) parts.push(fmtCompact(totalReceived) + ' received');
 
     var totalsEl = document.getElementById('entryTotals');
+    if (activeMerchant) entriesSection.setAttribute('data-merchant-filter', activeMerchant);
+    else entriesSection.removeAttribute('data-merchant-filter');
     document.getElementById('filterPanel').hidden = !activeMerchant;
     if (activeMerchant) {
       totalsEl.style.display = 'none';
@@ -2863,16 +2918,16 @@
           '<div class="entry-note">' + escapeHtml(sub.note || 'Subscription') + '</div>' +
           '<div class="entry-meta">' + escapeHtml(dateLabel) +
             formatChargeProgress(progress && progress.index, progress && progress.count) +
-            '<span class="entry-tag ghost-tag">Upcoming</span></div>' +
+            subscriptionTag(true) + '</div>' +
         '</div>' +
         '<div class="entry-right">' +
           '<div class="entry-amount ghost-amount num">\u2212' + fmtMoney(sub.amount, showCents) + '</div>' +
         '</div>';
 
-      // No delete button, and no way to dismiss it - it isn't a transaction
-      // yet, so there's nothing here to remove. Tapping goes to the
-      // subscription itself, the only place this is actually editable from.
-      row.addEventListener('click', function() { openSubEditor(sub.id); });
+      // The tag opens the list. The rest of the row edits this subscription.
+      row.addEventListener('click', function(ev) {
+        if (!ev.target.closest('button')) openSubEditor(sub.id);
+      });
 
       list.appendChild(row);
     });
@@ -2894,7 +2949,7 @@
           '<div class="entry-note">' + (e.note ? escapeHtml(e.note) : (e.type === 'added' ? 'Received' : 'Spent')) + '</div>' +
           '<div class="entry-meta">' + timeStr + (systemRollover ? ' \u00b7 Rollover' : '') +
             chargeProgressText(e) +
-            (isSubscriptionEntry(e) ? '<span class="entry-tag subscription-tag">Subscription</span>' : '') +
+            (isSubscriptionEntry(e) ? subscriptionTag(false) : '') +
             (systemRollover ? '' : merchantTags(e, true)) + '</div>' +
         '</div>' +
         '<div class="entry-right">' +
@@ -2906,7 +2961,7 @@
 
       if (!systemRollover) {
         row.addEventListener('click', function(ev) {
-          if (ev.target.closest('.delete-btn, .merchant-tag')) return;
+          if (ev.target.closest('button')) return;
           openEditModal(e.id);
         });
       }
@@ -4021,7 +4076,7 @@
     document.getElementById('subEditTitle').textContent = sub ? 'Edit subscription' : 'Add subscription';
     document.getElementById('subEditSubtitle').textContent = sub
       ? 'Changes apply to charges that haven\u2019t posted yet.'
-      : 'Subscriptions are automatically deducted from your remaining balance on the subscription post date.';
+      : 'This month’s upcoming charges are already set aside. Each appears in your transactions on its post date.';
 
     document.getElementById('subNote').value = sub ? sub.note : '';
     document.getElementById('subAmount').value = sub ? sub.amount.toFixed(2) : '';
