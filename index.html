@@ -1074,6 +1074,11 @@
   #entriesList .merchant-tag {background:#e8b94d16;color:#e4be69}
   #entriesList .ebay-tag {background:#72baff1c;color:var(--ebay)}
   #entriesList button.entry-tag:before {content:'';position:absolute;inset:-6px -5px -10px}
+  #entriesList .open-subscriptions {color:#c7d1da}
+  /* A posted charge can have both tags. Keep their expanded tap areas
+     separate even when the merchant wraps to a second line. */
+  #entriesList .entry-meta:has(.open-subscriptions + .merchant-tag) {row-gap:8px}
+  #entriesList .entry-meta:has(.open-subscriptions + .merchant-tag) button.entry-tag:before {inset:-4px}
   #entriesList button.entry-tag:active {background:var(--track)}
   #entriesList button.entry-tag:focus-visible {outline:2px solid currentColor;outline-offset:2px}
   #filterPanel{background:#1e262c;border:1px solid #374550;border-radius:16px;padding:8px 9px 12px;margin:0 0 10px}
@@ -1390,12 +1395,12 @@
 </div>
 
 <div class="modal-overlay" id="subsOverlay">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="subsTitle">
+  <div class="modal" id="subsDialog" role="dialog" aria-modal="true" aria-labelledby="subsTitle">
     <button class="modal-close" id="subsClose" aria-label="Close subscriptions">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
     </button>
     <h3 id="subsTitle">Subscriptions</h3>
-    <p id="subsSubtitle">Your available balance already excludes upcoming charges for this month. Each charge appears in your transactions on its post date.</p>
+    <p id="subsSubtitle">This month’s upcoming charges are already set aside. Each appears in your transactions on its post date.</p>
     <div class="hist-chips" id="subsChips">
       <div class="hist-chip"><div class="k">This month</div><div class="v num" id="subsMonthlyTotal">$0.00</div></div>
       <div class="hist-chip"><div class="k">Active</div><div class="v num" id="subsActiveCount">0</div></div>
@@ -1410,7 +1415,7 @@
 <div class="modal-overlay" id="subEditOverlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="subEditTitle">
     <h3 id="subEditTitle">Add subscription</h3>
-    <p id="subEditSubtitle">Your available balance already excludes upcoming charges for this month. Each charge appears in your transactions on its post date.</p>
+    <p id="subEditSubtitle">This month’s upcoming charges are already set aside. Each appears in your transactions on its post date.</p>
 
     <label for="subNote">Description</label>
     <input class="note-input" id="subNote" type="text" placeholder="Netflix, gym, storage&hellip;" maxlength="40" style="margin-bottom:0">
@@ -2800,7 +2805,7 @@
     var label = upcoming ? 'Upcoming' : 'Subscription';
     var tagClass = upcoming ? 'ghost-tag' : 'subscription-tag';
     return '<button type="button" class="entry-tag open-subscriptions ' + tagClass +
-      '" aria-haspopup="dialog" aria-controls="subsOverlay" aria-label="' + label + ', open subscriptions">' +
+      '" aria-haspopup="dialog" aria-controls="subsDialog" aria-label="' + label + ', open subscriptions">' +
       label + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" ' +
       'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></button>';
   }
@@ -4041,7 +4046,7 @@
     document.getElementById('subEditTitle').textContent = sub ? 'Edit subscription' : 'Add subscription';
     document.getElementById('subEditSubtitle').textContent = sub
       ? 'Changes apply to charges that haven\u2019t posted yet.'
-      : 'Your available balance already excludes upcoming charges for this month. Each charge appears in your transactions on its post date.';
+      : 'This month’s upcoming charges are already set aside. Each appears in your transactions on its post date.';
 
     document.getElementById('subNote').value = sub ? sub.note : '';
     document.getElementById('subAmount').value = sub ? sub.amount.toFixed(2) : '';
