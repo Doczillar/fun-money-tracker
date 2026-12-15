@@ -250,6 +250,7 @@
     color: var(--muted);
     margin-top: 4px;
   }
+  .balance-visual .of.preview { color: var(--gold); font-weight: 600; }
   .balance-visual .of.over { color: var(--coral); }
 
   .status-warning { color: var(--coral); }
@@ -1502,7 +1503,7 @@
   var STORAGE_KEY = 'funMoneyApp';
   // Shown at the bottom of Settings so you can confirm which build a device is
   // actually running before chasing a bug that a stale cache already fixed.
-  var APP_BUILD = '2026-10-29b';
+  var APP_BUILD = '2026-12-14a';
 
   function defaultState() {
     return {
@@ -2421,8 +2422,19 @@
     document.getElementById('baseLabel').textContent =
       state.baseBudget ? fmtCompact(state.baseBudget) + '/mo \u00b7 ' : '';
 
+    renderBalance();
+    renderEntries();
+  }
+
+  // Only the balance display includes the draft. Keep the ledger and totals
+  // unchanged until addEntry commits the transaction and clears the input.
+  function renderBalance() {
     var budget = state.budget || 0;
     var remaining = computeRemaining();
+    var amount = parseAmount(document.getElementById('amountInput').value);
+    var preview = Number.isFinite(amount) && amount > 0;
+    if (preview) remaining += currentType === 'added' ? amount : -amount;
+
     var gaugeMax = Math.max(state.baseBudget || 0, budget, 0.01);
     var ratio = Math.max(0, Math.min(1, remaining / gaugeMax));
 
@@ -2453,12 +2465,15 @@
 
     var budgetOfEl = document.getElementById('budgetOf');
     budgetOfEl.classList.toggle('over', trueRemaining < 0);
-    budgetOfEl.textContent = trueRemaining < 0
-      ? 'over budget'
-      : 'remaining';
+    budgetOfEl.classList.toggle('preview', preview);
+    if (preview) {
+      budgetOfEl.textContent = trueRemaining < 0 ? 'over after entry'
+        : currentType === 'added' ? 'after receipt' : 'after purchase';
+    } else {
+      budgetOfEl.textContent = trueRemaining < 0 ? 'over budget' : 'remaining';
+    }
 
     renderReserve(remaining, ratio, gaugeMax, gaugeColor);
-    renderEntries();
   }
 
   // ---- Ring animation state ------------------------------------------------
@@ -2868,7 +2883,9 @@
   bindTypeButton('typeAdded', 'added');
 
   function setType(t) {
+    if (currentType === t) return;
     currentType = t;
+    renderBalance();
     document.getElementById('typeSpent').classList.toggle('active', t === 'spent');
     document.getElementById('typeAdded').classList.toggle('active', t === 'added');
   }
@@ -4507,6 +4524,9 @@
   Array.prototype.forEach.call(document.querySelectorAll('.amount-input'), function(el) {
     el.addEventListener('input', function() { sanitizeAmountInput(el); });
   });
+
+  // Read the sanitized value without rebuilding the transaction list.
+  document.getElementById('amountInput').addEventListener('input', renderBalance);
 
   // The keyboard resizes only the visual viewport. Keep the layout viewport
   // stable so height-based Fold layouts do not switch during its animation.
