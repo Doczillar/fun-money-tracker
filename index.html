@@ -1092,6 +1092,14 @@
   @media(max-width:365px){#filters button{padding:0 10px}#purchaseCount{font-size:11px}}
   #tagHead{background:var(--bg);position:sticky;top:0;z-index:1;padding-bottom:1px}
   #tagHead h2{position:static}
+  /* Keep the summary from covering the list in a short landscape viewport. */
+  @media (max-height: 480px) { #tagHead { position:static; } }
+  #entriesList .entry-row { scroll-margin-top: 76px; }
+  #tagHead:has(#filterPanel:not([hidden])) + #entriesList .entry-row { scroll-margin-top: 250px; }
+  #entryMerchants input[data-merchant="ebay"] { accent-color:var(--ebay); }
+  #editMerchants .merchant-choice.active[data-merchant="ebay"] {
+    color:var(--ebay); border-color:var(--ebay); background:#72baff1c;
+  }
 </style>
 </head>
 <body>
@@ -2729,8 +2737,14 @@
     renderEntries();
     if (window.getComputedStyle(entriesSection).overflowY === 'auto') {
       entriesSection.scrollTop = 0;
-    } else if (entriesSection.getBoundingClientRect().top < 0) {
-      entriesSection.scrollIntoView({block: 'start'});
+    } else {
+      // On phones the first tag can be near the bottom of the viewport.
+      // Leave room to see the summary and at least one matching row.
+      var top = entriesSection.getBoundingClientRect().top;
+      var head = document.getElementById('tagHead');
+      if (top < 0 || (merchant && top + head.offsetHeight + 72 > window.innerHeight)) {
+        entriesSection.scrollIntoView({block: 'start'});
+      }
     }
     document.getElementById(merchant ? merchant + 'Filter' : 'tagHead').focus({preventScroll: true});
   }
@@ -2748,23 +2762,31 @@
     filterByMerchant('');
   });
 
-  function renderMerchantSummary(count, spent, received) {
+  function matchesMerchant(entry) {
+    return !isSystemRolloverEntry(entry) && sanitizeMerchants(entry.merchants).indexOf(activeMerchant) !== -1;
+  }
+
+  // Allow deliberate empty searches, but do not strand the user after
+  // deleting or retagging the last match.
+  function clearEmptyMerchantFilter() {
+    if (activeMerchant && !state.entries.some(matchesMerchant)) activeMerchant = '';
+  }
+
+  function renderMerchantSummary(count, spentCents, receivedCents) {
     ['amazon', 'ebay'].forEach(function(merchant) {
       document.getElementById(merchant + 'Filter').setAttribute('aria-pressed', String(merchant === activeMerchant));
     });
     document.getElementById('purchaseCount').textContent = count + (count === 1 ? ' purchase' : ' purchases');
-    var netCents = Math.round(spent * 100) - Math.round(received * 100);
-    document.getElementById('filterSpent').textContent = fmtMoney(spent, true);
-    document.getElementById('filterReceived').textContent = fmtMoney(received, true);
+    var netCents = spentCents - receivedCents;
+    document.getElementById('filterSpent').textContent = fmtMoney(spentCents / 100, true);
+    document.getElementById('filterReceived').textContent = fmtMoney(receivedCents / 100, true);
     document.getElementById('filterNet').textContent = fmtMoney(Math.abs(netCents) / 100, true);
     document.getElementById('netLabel').textContent = netCents > 0 ? '(net spent)' :
       netCents < 0 ? '(net received)' : '(even)';
   }
 
   function renderEntries() {
-    var visibleEntries = activeMerchant ? state.entries.filter(function(entry) {
-      return !isSystemRolloverEntry(entry) && sanitizeMerchants(entry.merchants).indexOf(activeMerchant) !== -1;
-    }) : state.entries;
+    var visibleEntries = activeMerchant ? state.entries.filter(matchesMerchant) : state.entries;
     var list = document.getElementById('entriesList');
     list.innerHTML = '';
 
@@ -2779,17 +2801,19 @@
     // Ghost cards are left out of this on purpose - they're a preview, not
     // activity that happened, and the gauge already accounts for them
     // separately (as the grey slice and the "set aside" note).
-    var totalReceived = 0;
-    var totalSpent = 0;
+    var receivedCents = 0;
+    var spentCents = 0;
     var purchases = 0;
     visibleEntries.forEach(function(e) {
       if (isSystemRolloverEntry(e)) return;
-      if (e.type === 'added') totalReceived += e.amount;
+      if (e.type === 'added') receivedCents += Math.round(e.amount * 100);
       else {
-        totalSpent += e.amount;
+        spentCents += Math.round(e.amount * 100);
         purchases++;
       }
     });
+    var totalSpent = spentCents / 100;
+    var totalReceived = receivedCents / 100;
     var parts = [];
     if (totalSpent >= 0.005) parts.push(fmtCompact(totalSpent) + ' spent');
     if (totalReceived >= 0.005) parts.push(fmtCompact(totalReceived) + ' received');
@@ -2798,7 +2822,7 @@
     document.getElementById('filterPanel').hidden = !activeMerchant;
     if (activeMerchant) {
       totalsEl.style.display = 'none';
-      renderMerchantSummary(purchases, totalSpent, totalReceived);
+      renderMerchantSummary(purchases, spentCents, receivedCents);
     } else if (parts.length) {
       totalsEl.textContent = parts.join(' \u00b7 ');
       totalsEl.style.display = 'block';
@@ -2871,7 +2895,7 @@
           '<div class="entry-meta">' + timeStr + (systemRollover ? ' \u00b7 Rollover' : '') +
             chargeProgressText(e) +
             (isSubscriptionEntry(e) ? '<span class="entry-tag subscription-tag">Subscription</span>' : '') +
-            merchantTags(e, true) + '</div>' +
+            (systemRollover ? '' : merchantTags(e, true)) + '</div>' +
         '</div>' +
         '<div class="entry-right">' +
           '<div class="entry-amount ' + escapeAttr(e.type) + ' num">' + (e.type === 'added' ? '+' : '\u2212') + fmtMoney(e.amount, showCents) + '</div>' +
@@ -3063,12 +3087,13 @@
     setType('spent');
 
     // A new entry should always be visible, even under a different merchant.
-    if (activeMerchant && state.entries[state.entries.length - 1].merchants.indexOf(activeMerchant) === -1) {
+    if (activeMerchant && !matchesMerchant(state.entries[state.entries.length - 1])) {
       activeMerchant = '';
     }
     justAddedId = newId;
     render();
     justAddedId = null;
+    entriesSection.scrollTop = 0;
 
     // Pulse the remaining balance as a quick "recorded" cue
     var amtEl = document.getElementById('remainingAmount');
@@ -3578,6 +3603,7 @@
         e.ts = updatedDate.getTime();
       }
     });
+    clearEmptyMerchantFilter();
     state.transitionUndo = null;
     save();
     closeEditModal();
@@ -3622,6 +3648,7 @@
     state.entries = state.entries.filter(function(e) {
       return e.id !== id || isSystemRolloverEntry(e);
     });
+    clearEmptyMerchantFilter();
     state.transitionUndo = null;
     save();
     closeDeleteModal();
@@ -4545,6 +4572,7 @@
     }
 
     var previous = state;
+    var previousMerchant = activeMerchant;
     activeMerchant = '';
     state = candidate;
     try {
@@ -4564,12 +4592,14 @@
       render();
     } catch (err) {
       state = previous;
+      activeMerchant = previousMerchant;
       try { render(); } catch (ignored) {}
       return 'That backup couldn\u2019t be opened, so nothing was changed. Your current data is untouched.';
     }
 
     if (!save()) {
       state = previous;
+      activeMerchant = previousMerchant;
       try { render(); } catch (ignored) {}
       return 'The backup couldn\u2019t be saved. Your current data is unchanged. Check your storage and try again.';
     }
