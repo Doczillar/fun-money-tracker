@@ -1103,7 +1103,35 @@
   /* Keep the summary from covering the list in a short landscape viewport. */
   @media (max-height: 480px) { #tagHead { position:static; } }
   #entriesList .entry-row { scroll-margin-top: 76px; }
-  #tagHead:has(#filterPanel:not([hidden])) + #entriesList .entry-row { scroll-margin-top: 250px; }
+  /* Join the sticky summary and scrolling results into one tinted group. */
+  .entries[data-merchant-filter="ebay"] { --filter-rgb: 113, 183, 255; }
+  .entries[data-merchant-filter="amazon"] { --filter-rgb: 232, 185, 77; }
+  .entries[data-merchant-filter] #tagHead { padding-bottom: 0; }
+  .entries[data-merchant-filter] #filterPanel,
+  .entries[data-merchant-filter] #entriesList {
+    background: rgba(var(--filter-rgb), 0.115);
+    border: 1px solid rgba(var(--filter-rgb), 0.42);
+  }
+  .entries[data-merchant-filter] #filterPanel {
+    border-bottom: 0;
+    border-radius: 18px 18px 0 0;
+    margin: 0;
+    padding-bottom: 14px;
+  }
+  .entries[data-merchant-filter] #entriesList {
+    padding: 0 7px 8px;
+    border-top: 0;
+    border-radius: 0 0 18px 18px;
+    margin-bottom: 8px;
+  }
+  .entries[data-merchant-filter] #entriesList .entry-row {
+    scroll-margin-top: 250px;
+    border-radius: 11px;
+    padding-inline: 10px 6px;
+    background: #192127;
+  }
+  .entries[data-merchant-filter] #entriesList .entry-row:active { background: var(--surface-raised); }
+  .entries[data-merchant-filter] #entriesList .entry-row:last-child { margin-bottom: 0; }
   #entryMerchants input[data-merchant="ebay"] { accent-color:var(--ebay); }
   #editMerchants .merchant-choice.active[data-merchant="ebay"] {
     color:var(--ebay); border-color:var(--ebay); background:#72baff1c;
@@ -1567,7 +1595,7 @@
   var STORAGE_KEY = 'funMoneyApp';
   // Shown at the bottom of Settings so you can confirm which build a device is
   // actually running before chasing a bug that a stale cache already fixed.
-  var APP_BUILD = '2026-12-15a';
+  var APP_BUILD = '2026-12-15b';
 
   function defaultState() {
     return {
@@ -2844,6 +2872,8 @@
     if (totalReceived >= 0.005) parts.push(fmtCompact(totalReceived) + ' received');
 
     var totalsEl = document.getElementById('entryTotals');
+    if (activeMerchant) entriesSection.setAttribute('data-merchant-filter', activeMerchant);
+    else entriesSection.removeAttribute('data-merchant-filter');
     document.getElementById('filterPanel').hidden = !activeMerchant;
     if (activeMerchant) {
       totalsEl.style.display = 'none';
