@@ -1183,7 +1183,7 @@
         </div>
       </div>
     </div>
-    <div class="error-text" id="errorText">Enter one positive amount, like 12.50.</div>
+    <div class="error-text" id="errorText">Enter one positive amount, like 12.50 or 12500.</div>
     <button type="button" class="add-btn" id="addBtn">Add entry</button>
   </div>
 
@@ -1223,7 +1223,7 @@
     <label for="budgetInput" class="section-title">Base fun money per month</label>
     <p class="settings-help" id="baseAmountHelp" style="display:none">Changing the base amount applies to this month and future months.</p>
     <input class="amount-input" id="budgetInput" aria-describedby="budgetError" type="text" inputmode="decimal" placeholder="$400.00" style="width:100%">
-    <div class="error-text" id="budgetError">Enter one positive amount, like 12.50.</div>
+    <div class="error-text" id="budgetError">Enter one positive amount, like 12.50 or 12500.</div>
     <div class="modal-btn-row">
       <button class="btn btn-primary" id="saveSettings">Save</button>
     </div>
@@ -1360,7 +1360,7 @@
 
     <label for="subAmount" style="margin-top:12px">Amount</label>
     <input class="amount-input" id="subAmount" aria-describedby="subAmountError" type="text" inputmode="decimal" placeholder="$0.00" style="width:100%">
-    <div class="error-text" id="subAmountError">Enter one positive amount, like 12.50.</div>
+    <div class="error-text" id="subAmountError">Enter one positive amount, like 12.50 or 12500.</div>
 
     <label for="subDay" style="margin-top:12px">Subscription post date</label>
     <input class="note-input num" id="subDay" type="number" inputmode="numeric" min="1" max="31" step="1" style="margin-bottom:0">
@@ -1466,7 +1466,7 @@
       <div>
         <label for="editAmount">Amount</label>
         <input class="amount-input" id="editAmount" aria-describedby="editError" type="text" inputmode="decimal" placeholder="$0.00">
-        <div class="error-text" id="editError">Enter one positive amount, like 12.50.</div>
+        <div class="error-text" id="editError">Enter one positive amount, like 12.50 or 12500.</div>
       </div>
     </div>
     <div>
@@ -1504,7 +1504,7 @@
   var STORAGE_KEY = 'funMoneyApp';
   // Shown at the bottom of Settings so you can confirm which build a device is
   // actually running before chasing a bug that a stale cache already fixed.
-  var APP_BUILD = '2026-12-14b';
+  var APP_BUILD = '2026-12-14c';
 
   function defaultState() {
     return {
@@ -2133,15 +2133,29 @@
   }
 
   function parseAmount(str) {
-    // Validate the entire field before removing any grouping separators.
-    // A single comma followed by one or two digits is a decimal separator.
-    var value = String(str).trim().replace(/^\$\s*/, '');
-    if (/^\d*,\d{1,2}$/.test(value)) value = value.replace(',', '.');
+    // Validate before stripping separators. A third decimal digit must
+    // never silently turn a comma decimal into a thousands group.
+    var raw = String(str).trim();
+    var value = raw.replace(/^\$\s*/, '');
+    if (/^\d*,\d{1,2}$/.test(value)) {
+      value = value.replace(',', '.');
+    } else if (/^\d+,\d{3}$/.test(raw)) {
+      // Require $1,234 or 1,234.00 for a single ambiguous group.
+      return NaN;
+    }
     if (!/^(?:(?:\d+|[1-9]\d{0,2}(?:,\d{3})+)(?:\.\d{0,2})?|\.\d{1,2})$/.test(value)) {
       return NaN;
     }
-    var amount = Number(value.replace(/,/g, ''));
-    return Number.isSafeInteger(Math.round(amount * 100)) ? amount : NaN;
+
+    // Derive cents from the text before conversion to floating point.
+    // Reject values that cannot survive the ledger's rounding and display.
+    var parts = value.replace(/,/g, '').split('.');
+    var fraction = (parts[1] || '').padEnd(2, '0');
+    var cents = Number(parts[0] + fraction);
+    var amount = cents / 100;
+    if (!Number.isSafeInteger(cents) || Math.round(amount * 100) !== cents ||
+        amount.toFixed(2) !== Number(parts[0]) + '.' + fraction) return NaN;
+    return amount;
   }
 
   // --- Subscription scheduling -------------------------------------------
