@@ -314,22 +314,6 @@
     font-family: ui-monospace, "SF Mono", "Menlo", "Consolas", monospace;
   }
   .amount-input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
-  .amount-field { position: relative; }
-  .amount-field .amount-input { display: block; width: 100%; }
-  .amount-field:focus-within .amount-input,
-  #editOverlay .amount-field:focus-within .amount-input { padding-right: 44px; }
-  .decimal-key {
-    display: none;
-    position: absolute;
-    inset: 2px 2px 2px auto;
-    width: 38px;
-    background: var(--track);
-    border: 0;
-    border-radius: 10px;
-    color: var(--ink);
-    font: bold 24px/1 monospace;
-  }
-  .amount-field:focus-within .decimal-key { display: block; }
 
   .type-toggle {
     display: flex;
@@ -3554,7 +3538,9 @@
     setTimeout(function() {
       if (document.activeElement !== editAmountField) return;
       editAmountField.select();
-      editAmountField.setSelectionRange(0, editAmountField.value.length);
+      if (editAmountField.type === 'text') {
+        editAmountField.setSelectionRange(0, editAmountField.value.length);
+      }
     }, 0);
 
     syncEditModalPosition();
@@ -4749,43 +4735,32 @@
     closeSettings();
   });
 
-  // Some Android keyboards open the full layout for decimal mode. Numeric
-  // mode can omit the decimal point, so offer one without leaving the field.
-  function useAndroidNumberPad(el) {
-    el.inputMode = 'numeric';
-    var field = document.createElement('div');
-    field.className = 'amount-field';
-    var key = document.createElement('button');
-    key.type = 'button';
-    key.className = 'decimal-key';
-    key.textContent = '.';
-    key.setAttribute('aria-label', 'Insert decimal point');
-    el.before(field);
-    field.append(el, key);
-
-    key.addEventListener('pointerdown', function(ev) { ev.preventDefault(); });
-    key.addEventListener('click', function() {
-      var point = el.value.indexOf('.');
-      el.focus();
-      if (point !== -1 && (point < el.selectionStart || point >= el.selectionEnd)) {
-        el.setSelectionRange(point + 1, point + 1);
-        return;
-      }
-      el.setRangeText('.', el.selectionStart, el.selectionEnd, 'end');
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  }
-
   var isAndroid = (navigator.userAgentData && navigator.userAgentData.platform === 'Android') ||
     /Android/i.test(navigator.userAgent);
   Array.prototype.forEach.call(document.querySelectorAll('.amount-input'), function(el) {
-    if (isAndroid) useAndroidNumberPad(el);
+    // Samsung Internet can show the alphabet keyboard for text inputs
+    // even with inputmode. Use a native number field with decimal precision.
+    if (isAndroid) {
+      el.type = 'number';
+      el.min = '0.01';
+      el.step = '0.01';
+    }
 
-    // Preserve invalid input for correction. Never join digits across pasted lines.
     var error = document.getElementById(el.getAttribute('aria-describedby'));
     el.addEventListener('paste', function(ev) {
       if (!ev.clipboardData) return;
       var text = ev.clipboardData.getData('text/plain');
+      if (el.type === 'number') {
+        // Number inputs lack selection APIs and can silently drop characters.
+        // Validate the whole paste before replacing the amount.
+        ev.preventDefault();
+        var amount = parseAmount(text);
+        el.value = isNaN(amount) ? '' : amount.toFixed(2);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        if (isNaN(amount)) error.classList.add('show');
+        return;
+      }
+      // Never join digits across pasted lines in a text input.
       if (!/[\r\n]/.test(text)) return;
       ev.preventDefault();
       el.setRangeText(text.trim().replace(/[\r\n]+/g, ' '), el.selectionStart, el.selectionEnd, 'end');
